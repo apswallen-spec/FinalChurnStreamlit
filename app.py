@@ -216,6 +216,7 @@ with tab1:
     df_seg, hv, hr, lr = add_segments(df_raw)
 
     st.caption(
+        f"Loaded {len(df_raw):,} customers from `{DATA_PATH}`. "
         f"Value split at CLTR ≥ {hv:.2f} (75th percentile). "
         f"Risk split at churn score ≥ {hr:.2f} (High, 75th pct) / ≤ {lr:.2f} (Low, 25th pct)."
     )
@@ -226,17 +227,29 @@ with tab1:
             "Segment",
             sorted(df_seg["SEGMENT"].unique()),
             default=sorted(df_seg["SEGMENT"].unique()),
+            help="Value tier (from CUSTOMER_CLTR) x risk tier (from AGG_CHURN_SCORE).",
         )
     with fcol2:
-        product_filter = st.selectbox("Focus product", ["All products"] + list(PRODUCTS.keys()))
+        product_filter = st.selectbox(
+            "Filter by product",
+            ["All products"] + list(PRODUCTS.keys()),
+            help="Show only customers who have ARR in the selected product.",
+        )
     with fcol3:
         cltr_min, cltr_max = float(df_seg["CUSTOMER_CLTR"].min()), float(df_seg["CUSTOMER_CLTR"].max())
-        cltr_range = st.slider("CLTR range", cltr_min, cltr_max, (cltr_min, cltr_max))
+        cltr_range = st.slider(
+            "CLTR range",
+            cltr_min, cltr_max, (cltr_min, cltr_max),
+            help="Customer lifetime-to-retention value — higher means a more valuable customer.",
+        )
 
     filtered = df_seg[
         df_seg["SEGMENT"].isin(segment_filter)
         & df_seg["CUSTOMER_CLTR"].between(cltr_range[0], cltr_range[1])
     ]
+    if product_filter != "All products":
+        arr_col = PRODUCTS[product_filter]["arr_col"]
+        filtered = filtered[filtered[arr_col] > 0]
 
     st.subheader("Segment summary")
     if filtered.empty:
@@ -310,7 +323,7 @@ with tab2:
             sessions_q4 = st.number_input("Sessions in Q4", min_value=0, value=12)
         with e3:
             active_days = st.number_input("Active Days", min_value=0, value=30)
-            active_quarters = st.number_input("Active Quarters (2022)", min_value=0, max_value=4, value=3)
+            active_quarters = st.number_input("Active Quarters (prior year)", min_value=0, max_value=4, value=3)
 
         q1, q2, q3 = st.columns(3)
         with q1:
@@ -332,7 +345,10 @@ with tab2:
             education = st.selectbox("Education", education_options)
         device_type = st.radio("Device Type", device_options, horizontal=True)
 
-        st.markdown("**Other product relationships** (current status across all products)")
+        st.markdown(
+            "**Product relationships** (current status across all 5 products, including "
+            f"{product_name} — the model uses this signal for every product, not just cross-sell ones)"
+        )
         p1, p2, p3, p4, p5 = st.columns(5)
         with p1:
             st.caption("Healthy Meals")
